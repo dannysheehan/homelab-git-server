@@ -34,7 +34,7 @@ services:
       - "{{ forgejo_install_path }}/data:/data"
       - /etc/localtime:/etc/localtime:ro
     ports:
-      - "{{ forgejo_web_port }}:3000"
+      - "{{ (forgejo_web_bind_address ~ ':') if forgejo_web_bind_address else '' }}{{ forgejo_web_port }}:3000"
       - "{{ forgejo_ssh_port }}:{{ forgejo_ssh_listen_port }}"
     healthcheck:
       test:

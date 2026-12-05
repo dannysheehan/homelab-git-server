@@ -1,0 +1,23 @@
+---
+- name: Read the certificate served by the NAS for Forgejo
+  ansible.builtin.command:
+    argv:
+      - timeout
+      - "15"
+      - openssl
+      - s_client
+      - -connect
+      - "{{ forgejo_tls_domain }}:443"
+      - -servername
+      - "{{ forgejo_tls_domain }}"
+    stdin: ""
+    stdin_add_newline: false
+  changed_when: false
+  register: forgejo_tls_connection
+
+- name: Read the fingerprint of the served certificate
+  ansible.builtin.command:
+    argv: [openssl, x509, -noout, -fingerprint, -sha256]
+    stdin: "{{ forgejo_tls_connection.stdout }}"
+  changed_when: false
+  register: forgejo_tls_served

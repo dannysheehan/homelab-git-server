@@ -1,0 +1,33 @@
+---
+- name: Manage Forgejo TLS on the Ansible controller
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    ansible_become: false
+    forgejo_tls_acme_server: "{{ 'letsencrypt-staging' if forgejo_tls_staging | default(false) | bool else 'letsencrypt' }}"
+    forgejo_tls_acme_dir: >-
+      {{ forgejo_tls_state_dir | default(lookup('ansible.builtin.env', 'HOME') ~ '/.local/share/forgejo-lego') }}/{{ forgejo_tls_acme_server }}
+    forgejo_tls_certificate_base: "{{ forgejo_tls_acme_dir }}/certificates/{{ forgejo_tls_domain }}"
+  tasks:
+    - name: Validate the certificate hostname
+      ansible.builtin.assert:
+        that:
+          - forgejo_tls_domain | default('') is match('^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+        fail_msg: Set forgejo_tls_domain to the HTTPS hostname in your private site variables.
+      tags: [always]
+
+    - name: Issue or renew the Forgejo certificate
+      ansible.builtin.import_tasks: tasks/tls_issue.yml
+      tags: [issue]
+
+    - name: Replace the named DSM certificate and verify it
+      ansible.builtin.import_tasks: tasks/tls_deploy.yml
+      tags: [never, deploy]
+      when: not ansible_check_mode
+
+    - name: Check the Forgejo HTTPS endpoint
+      ansible.builtin.import_tasks: tasks/tls_verify.yml
+      tags: [never, verify]
+      when: not ansible_check_mode

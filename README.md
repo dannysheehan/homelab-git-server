@@ -19,6 +19,8 @@ Dual `GITEA__*` / `FORGEJO__*` environment keys keep tag `10` and newer images a
 ├── README.md
 ├── ansible.cfg
 ├── site.yml
+├── tls.yml                       # controller-side issuance and DSM import
+├── tasks/                        # TLS playbook tasks
 ├── inventory.ini.example
 ├── requirements.txt              # ansible-core
 ├── collections/requirements.yml  # community.docker
@@ -109,6 +111,33 @@ If `vault.yml` is not encrypted, omit `--ask-vault-pass`.
 ssh -p 2222 -o BatchMode=yes git@<forgejo_domain>
 # Expect: Permission denied (publickey).
 ```
+
+## HTTPS through Synology DSM
+
+DSM can serve a dedicated Forgejo hostname on port 443 while Forgejo listens on port 3000. The Ansible controller issues a Let's Encrypt certificate with [lego and Cloudflare DNS-01](https://go-acme.github.io/lego/dns/cloudflare/). Client traffic goes directly to the NAS, and DNS validation works without public port forwarding.
+
+### First-time setup
+
+1. Choose a hostname such as `git.example.com` and point its LAN DNS record at the NAS. If the public zone is in Cloudflare, use a token scoped to DNS edit and zone read for that zone.
+2. On the controller, install [lego v5.9.0 or a compatible v5 release](https://github.com/go-acme/lego/releases) and make it available on `PATH` or set `forgejo_tls_lego_bin` to its path. Set `forgejo_tls_domain` and `forgejo_tls_acme_email` in the private site variables, and put the token in `vault_forgejo_tls_cloudflare_token`. Run `ansible-playbook tls.yml --ask-vault-pass` to issue the certificate. To test DNS validation first, add `-e forgejo_tls_staging=true`. Staging and production certificates use separate state directories.
+3. In **Control Panel → Login Portal → Advanced → Reverse Proxy**, add an HTTPS source with the chosen hostname on port 443 and an HTTP destination of `127.0.0.1:3000`. Preserve the original `Host` header and forward `X-Forwarded-Proto: https`. In **Control Panel → Security → Certificate**, import the production `.crt`, `.key`, and `.issuer.crt` as a separate certificate named `Forgejo HTTPS`. Assign it to the Forgejo reverse proxy under **Settings**. Keep the controller's ACME state directory private and persistent.
+4. Set `forgejo_root_url: "https://{{ forgejo_tls_domain }}/"` in private site variables and [deploy Forgejo](#deploy). After verifying HTTPS, set `forgejo_web_bind_address: "127.0.0.1"` and deploy again to bind the backend to loopback. Docker Engine versions before 28 can still expose loopback-bound ports to peers on the same network segment. Leave `forgejo_domain` and `forgejo_ssh_port` at their existing values to keep the advertised SSH clone URLs. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
+
+Run `ansible-playbook tls.yml --tags verify --ask-vault-pass` to check the HTTPS health endpoint, certificate trust and expiry. Test browser login and a Git fetch over HTTPS and SSH before relying on the new endpoint.
+
+### Certificate renewal
+
+Run `ansible-playbook tls.yml --ask-vault-pass` to issue or renew on the controller. You can replace the named certificate manually in DSM using the files reported by the playbook, or opt into the Ansible import after verifying DSM access.
+
+For Ansible import, put the DSM administrator credentials in `vault_forgejo_tls_dsm_username` and `vault_forgejo_tls_dsm_password`. If DSM requires an authenticator code, provide a current code through the controller environment variable `FORGEJO_TLS_DSM_OTP` just before running the import. Set `forgejo_tls_dsm_url` to a trusted HTTPS management URL or forward DSM's loopback API over SSH. Keep the following tunnel open in a separate terminal when using the example URL `http://127.0.0.1:15000`.
+
+```sh
+ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:15000:127.0.0.1:5000 <user>@<nas>
+```
+
+Then run `ansible-playbook tls.yml --tags deploy --ask-vault-pass`. This replaces the existing non-default certificate with the configured description and checks the leaf fingerprint and HTTPS health after import. A retry skips the upload if DSM already serves the expected leaf. Run issuance ahead of the import if you need a fresh authenticator code. For an explicitly scheduled workflow with an appropriate DSM authentication method, `--tags issue,deploy` performs both steps.
+
+Watch the served certificate from a machine that can resolve the LAN name. The verify tag fails if the chain or hostname is untrusted, health is degraded, or fewer than 21 days remain. If a replacement fails, check the proxy's certificate assignment in DSM. To roll back the HTTPS cutover, restore the previous `forgejo_root_url` and web bind address before redeploying.
 
 ## Idempotency and upgrades
 

@@ -35,7 +35,9 @@ jobs:
           cp group_vars/all/vault.yml.example group_vars/all/vault.yml
 
       - name: Syntax check
-        run: ansible-playbook site.yml --syntax-check
+        run: |
+          ansible-playbook site.yml --syntax-check
+          ansible-playbook tls.yml --syntax-check
 
       - name: Lint
         run: ansible-lint
