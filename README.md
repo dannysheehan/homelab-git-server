@@ -17,8 +17,11 @@ Dual `GITEA__*` / `FORGEJO__*` environment keys keep tag `10` and newer images a
 .
 ├── LICENSE
 ├── README.md
+├── TLS-RUNBOOK.md
 ├── ansible.cfg
 ├── site.yml
+├── tls.yml                       # controller-side issuance and DSM import
+├── tasks/                        # TLS playbook tasks
 ├── inventory.ini.example
 ├── requirements.txt              # ansible-core
 ├── collections/requirements.yml  # community.docker
@@ -67,7 +70,8 @@ Edit `vars.yml`:
 |---|---|
 | `ansible_host` / `ansible_user` | NAS connection |
 | `ansible_python_interpreter` | Usually `/var/packages/Python3.9/target/usr/bin/python3` |
-| `forgejo_domain` | Hostname used in clone URLs and `ROOT_URL` |
+| `forgejo_domain` | Hostname advertised for SSH clones and used by the default `forgejo_root_url` |
+| `forgejo_root_url` | Canonical web URL. Set it to the HTTPS hostname when using a reverse proxy |
 | `forgejo_web_port` / `forgejo_ssh_port` | Host publish ports (SSH often `2222` because DSM owns `22`) |
 | `forgejo_ssh_listen_port` | In-container SSH listen port (default `2222`; must be `>1023` when `forgejo_user_uid` is non-root) |
 | `forgejo_user_uid` / `forgejo_user_gid` | Data volume ownership (often `1026` / `100`) |
@@ -101,7 +105,7 @@ If `vault.yml` is not encrypted, omit `--ask-vault-pass`.
 
 ## Verify
 
-1. Open `http://<forgejo_domain>:<forgejo_web_port>/` — with `forgejo_install_lock: true` the web installer is skipped.
+1. Open your configured `forgejo_root_url`. With `forgejo_install_lock: true` the web installer is skipped.
 2. Sign in with the admin created by the playbook.
 3. Git SSH listen check:
 
@@ -109,6 +113,10 @@ If `vault.yml` is not encrypted, omit `--ask-vault-pass`.
 ssh -p 2222 -o BatchMode=yes git@<forgejo_domain>
 # Expect: Permission denied (publickey).
 ```
+
+## HTTPS through Synology DSM
+
+The NAS serves HTTPS on port 443 through its DSM reverse proxy. The Ansible controller issues and renews the Let's Encrypt certificate using Cloudflare DNS-01. See the TLS runbook for [first-time setup](TLS-RUNBOOK.md#first-time-setup) or [renewal and verification](TLS-RUNBOOK.md#renew-and-verify).
 
 ## Idempotency and upgrades
 

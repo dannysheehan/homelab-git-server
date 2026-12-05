@@ -13,6 +13,15 @@ forgejo_ssh_port: 2222          # host publish + clone URL
 forgejo_ssh_listen_port: 2222   # in-container listen (>1023 if non-root UID)
 forgejo_root_url: "http://{{ forgejo_domain }}:{{ forgejo_web_port }}/"
 
+# Optional HTTPS via the DSM reverse proxy
+# forgejo_tls_domain: git.example.com
+# forgejo_tls_acme_email: admin@example.com
+# forgejo_tls_dsm_url: http://127.0.0.1:15000
+# forgejo_tls_dsm_certificate_name: Forgejo HTTPS
+# After configuring the proxy, replace forgejo_root_url above with:
+# forgejo_root_url: "https://{{ forgejo_tls_domain }}/"
+# forgejo_web_bind_address: "127.0.0.1"
+
 # Container process identity (DSM user that owns the data volume)
 forgejo_user_uid: 1026
 forgejo_user_gid: 100

@@ -3,3 +3,8 @@
 #   ansible-vault encrypt group_vars/all/vault.yml
 # Prefer leaving vault.yml untracked (see .gitignore) and copying this example locally.
 vault_forgejo_admin_password: "change-me-to-a-strong-password"
+
+# Optional controller-side DNS-01 and DSM certificate replacement
+# vault_forgejo_tls_cloudflare_token: ""
+# vault_forgejo_tls_dsm_username: ""
+# vault_forgejo_tls_dsm_password: ""
