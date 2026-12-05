@@ -41,9 +41,11 @@ Local files (gitignored after you copy the examples): `inventory.ini`, `group_va
 
 **Controller**
 
+Ansible Core 2.22 requires Python 3.13 or newer on the controller.
+
 ```bash
-uv python install 3.12
-uv venv --python 3.12
+uv python install 3.13
+uv venv --python 3.13
 source .venv/bin/activate
 uv pip install -r requirements.txt
 ansible-galaxy collection install -r collections/requirements.yml
