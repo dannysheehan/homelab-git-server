@@ -1,0 +1,28 @@
+---
+- name: Verify trusted HTTPS and Forgejo health
+  ansible.builtin.uri:
+    url: "https://{{ forgejo_tls_domain }}/api/healthz"
+    follow_redirects: none
+    validate_certs: true
+    use_proxy: false
+    use_netrc: false
+    timeout: 15
+  register: forgejo_tls_health
+  failed_when: forgejo_tls_health.status != 200 or forgejo_tls_health.json.status | default('') != 'pass'
+  until: forgejo_tls_health is succeeded
+  retries: 4
+  delay: 3
+
+- name: Read the served TLS certificate
+  ansible.builtin.import_tasks: tls_read_served.yml
+
+- name: Check the served certificate has at least 21 days remaining
+  ansible.builtin.command:
+    argv: [openssl, x509, -noout, -enddate, -checkend, "1814400"]
+    stdin: "{{ forgejo_tls_connection.stdout }}"
+  changed_when: false
+  register: forgejo_tls_expiry
+
+- name: Report served certificate expiry
+  ansible.builtin.debug:
+    msg: "{{ forgejo_tls_expiry.stdout_lines[0] }}"

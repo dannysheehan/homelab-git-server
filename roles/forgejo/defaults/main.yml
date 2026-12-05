@@ -1,14 +1,15 @@
 ---
 # Image and process
-forgejo_version: "10"
+forgejo_version: "17.0.2"
 forgejo_image: "codeberg.org/forgejo/forgejo:{{ forgejo_version }}"
 forgejo_container_name: forgejo
-forgejo_cli_binary: gitea
+forgejo_cli_binary: forgejo
 forgejo_restart_policy: always
 
 # Host paths and ports (Synology Container Manager defaults)
 forgejo_install_path: /volume1/docker/forgejo
 forgejo_web_port: 3000
+forgejo_web_bind_address: ""
 # Host publish port and clone URL port (external)
 forgejo_ssh_port: 2222
 # In-container listen port (must be >1023 when USER_UID is non-root)

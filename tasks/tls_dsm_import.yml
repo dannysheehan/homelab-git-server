@@ -1,0 +1,128 @@
+---
+- name: Validate the DSM management connection and credentials
+  ansible.builtin.assert:
+    that:
+      - forgejo_tls_dsm_url | default('') is match('^(https://[A-Za-z0-9.-]+(:[0-9]+)?|http://127\.0\.0\.1:[0-9]+)$')
+      - vault_forgejo_tls_dsm_username | default('') | length > 0
+      - vault_forgejo_tls_dsm_password | default('') | length > 0
+    fail_msg: Set the DSM credentials and either a trusted HTTPS management URL or an SSH-forwarded loopback URL.
+
+- name: Replace the existing named DSM certificate
+  vars:
+    forgejo_tls_dsm_api: "{{ forgejo_tls_dsm_url }}/webapi/entry.cgi"
+    forgejo_tls_dsm_description: "{{ forgejo_tls_dsm_certificate_name | default('Forgejo HTTPS') }}"
+    forgejo_tls_dsm_otp: "{{ lookup('ansible.builtin.env', 'FORGEJO_TLS_DSM_OTP') }}"
+  module_defaults:
+    ansible.builtin.uri:
+      method: POST
+      body_format: form-urlencoded
+      follow_redirects: none
+      validate_certs: true
+      use_proxy: false
+      use_netrc: false
+      timeout: 30
+  block:
+    - name: Open a DSM management session
+      ansible.builtin.uri:
+        url: "{{ forgejo_tls_dsm_api }}"
+        body: >-
+          {{ {'api': 'SYNO.API.Auth', 'version': '7', 'method': 'login',
+              'account': vault_forgejo_tls_dsm_username, 'passwd': vault_forgejo_tls_dsm_password,
+              'enable_syno_token': 'yes', 'format': 'sid'}
+             | combine({'otp_code': forgejo_tls_dsm_otp} if forgejo_tls_dsm_otp else {}) }}
+      register: forgejo_tls_dsm_login
+      no_log: true
+
+    - name: Require a DSM session and CSRF token
+      ansible.builtin.assert:
+        that:
+          - forgejo_tls_dsm_login.json.success | default(false) | bool
+          - forgejo_tls_dsm_login.json.data.sid | default('') | length > 0
+          - forgejo_tls_dsm_login.json.data.synotoken | default('') | length > 0
+        fail_msg: DSM authentication failed. Check the credentials and supply a current one-time code if required.
+
+    - name: List the DSM certificates
+      ansible.builtin.uri:
+        url: "{{ forgejo_tls_dsm_api }}"
+        headers:
+          X-SYNO-TOKEN: "{{ forgejo_tls_dsm_login.json.data.synotoken }}"
+        body:
+          api: SYNO.Core.Certificate.CRT
+          version: "1"
+          method: list
+          _sid: "{{ forgejo_tls_dsm_login.json.data.sid }}"
+      register: forgejo_tls_dsm_catalog
+      no_log: true
+
+    - name: Require access to the DSM certificate list
+      ansible.builtin.assert:
+        that: forgejo_tls_dsm_catalog.json.success | default(false) | bool
+        fail_msg: DSM refused to list certificates. Check that the management account can manage certificates.
+
+    - name: Find the named Forgejo certificate
+      ansible.builtin.set_fact:
+        forgejo_tls_dsm_matches: >-
+          {{ forgejo_tls_dsm_catalog.json.data.certificates
+             | selectattr('desc', 'equalto', forgejo_tls_dsm_description) | list }}
+      no_log: true
+
+    - name: Require one dedicated non-default Forgejo certificate
+      ansible.builtin.assert:
+        that:
+          - forgejo_tls_dsm_matches | length == 1
+          - forgejo_tls_dsm_matches[0].id | default('') | length > 0
+          - not forgejo_tls_dsm_matches[0].is_default | default(true) | bool
+        fail_msg: >-
+          Import and assign one non-default certificate named {{ forgejo_tls_dsm_description }}
+          in DSM before running an automated replacement.
+
+    - name: Import the new leaf, issuer and key into the existing DSM entry
+      ansible.builtin.uri:
+        url: "{{ forgejo_tls_dsm_api }}?{{ forgejo_tls_import_query | urlencode }}"
+        headers:
+          X-SYNO-TOKEN: "{{ forgejo_tls_dsm_login.json.data.synotoken }}"
+        body_format: form-multipart
+        body:
+          id: "{{ forgejo_tls_dsm_matches[0].id }}"
+          desc: "{{ forgejo_tls_dsm_description }}"
+          cert:
+            filename: "{{ forgejo_tls_certificate_base }}.crt"
+            mime_type: application/octet-stream
+            multipart_encoding: 7or8bit
+          inter_cert:
+            filename: "{{ forgejo_tls_certificate_base }}.issuer.crt"
+            mime_type: application/octet-stream
+            multipart_encoding: 7or8bit
+          key:
+            filename: "{{ forgejo_tls_certificate_base }}.key"
+            mime_type: application/octet-stream
+            multipart_encoding: 7or8bit
+      vars:
+        forgejo_tls_import_query:
+          api: SYNO.Core.Certificate
+          version: "1"
+          method: import
+          _sid: "{{ forgejo_tls_dsm_login.json.data.sid }}"
+          SynoToken: "{{ forgejo_tls_dsm_login.json.data.synotoken }}"
+      register: forgejo_tls_dsm_import
+      changed_when: forgejo_tls_dsm_import.json.success | default(false) | bool
+      no_log: true
+
+    - name: Confirm DSM accepted the certificate
+      ansible.builtin.assert:
+        that: forgejo_tls_dsm_import.json.success | default(false) | bool
+        fail_msg: DSM rejected the certificate replacement. Check the certificate entry and DSM logs.
+
+  always:
+    - name: Close the DSM management session
+      ansible.builtin.uri:
+        url: "{{ forgejo_tls_dsm_api }}"
+        headers:
+          X-SYNO-TOKEN: "{{ forgejo_tls_dsm_login.json.data.synotoken | default('') }}"
+        body:
+          api: SYNO.API.Auth
+          version: "7"
+          method: logout
+          _sid: "{{ forgejo_tls_dsm_login.json.data.sid }}"
+      when: forgejo_tls_dsm_login.json.data.sid is defined
+      no_log: true

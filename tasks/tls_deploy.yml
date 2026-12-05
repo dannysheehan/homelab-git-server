@@ -1,0 +1,41 @@
+---
+- name: Require production certificate files for an import
+  ansible.builtin.assert:
+    that: not forgejo_tls_staging | default(false) | bool
+    fail_msg: Use production ACME state when replacing the certificate in DSM.
+
+- name: Validate the issued certificate chain and hostname
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - verify
+      - -verify_hostname
+      - "{{ forgejo_tls_domain }}"
+      - -untrusted
+      - "{{ forgejo_tls_certificate_base }}.issuer.crt"
+      - "{{ forgejo_tls_certificate_base }}.crt"
+  changed_when: false
+
+- name: Read the issued fingerprint and confirm renewal is current
+  ansible.builtin.command:
+    argv: [openssl, x509, -noout, -fingerprint, -sha256, -checkend, "1814400", -in, "{{ forgejo_tls_certificate_base }}.crt"]
+  changed_when: false
+  register: forgejo_tls_issued
+
+- name: Check what certificate DSM is serving
+  ansible.builtin.import_tasks: tls_read_served.yml
+
+- name: Replace the Forgejo certificate if DSM serves a different leaf
+  ansible.builtin.include_tasks:
+    file: tls_dsm_import.yml
+    apply:
+      tags: [deploy]
+  when: forgejo_tls_issued.stdout_lines[0] != forgejo_tls_served.stdout
+
+- name: Verify Forgejo after certificate reconciliation
+  ansible.builtin.import_tasks: tls_verify.yml
+
+- name: Confirm the Forgejo route serves the issued certificate
+  ansible.builtin.assert:
+    that: forgejo_tls_issued.stdout_lines[0] == forgejo_tls_served.stdout
+    fail_msg: DSM is serving another certificate. Check the certificate assigned to the Forgejo reverse proxy in DSM.

@@ -1,0 +1,72 @@
+---
+- name: Validate ACME settings
+  ansible.builtin.assert:
+    that:
+      - forgejo_tls_acme_email | default('') | length > 0
+      - vault_forgejo_tls_cloudflare_token | default('') | length > 0
+    fail_msg: Set the ACME email in private site variables and the Cloudflare API token in the vault.
+
+- name: Create the private ACME state directory
+  ansible.builtin.file:
+    path: "{{ forgejo_tls_acme_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Record the existing certificate
+  ansible.builtin.stat:
+    path: "{{ forgejo_tls_certificate_base }}.crt"
+  register: forgejo_tls_before
+
+- name: Obtain or renew the certificate with lego
+  when: not ansible_check_mode
+  block:
+    - name: Create a temporary file for the Cloudflare token
+      ansible.builtin.tempfile:
+        state: file
+        prefix: forgejo-cloudflare-
+      register: forgejo_tls_token_file
+      changed_when: false
+
+    - name: Store the token for lego
+      ansible.builtin.copy:
+        content: "{{ vault_forgejo_tls_cloudflare_token | trim }}"
+        dest: "{{ forgejo_tls_token_file.path }}"
+        mode: "0600"
+      changed_when: false
+      no_log: true
+
+    - name: Run the Cloudflare DNS-01 challenge
+      ansible.builtin.command:
+        argv:
+          - "{{ forgejo_tls_lego_bin | default('lego') }}"
+          - run
+          - "--path={{ forgejo_tls_acme_dir }}"
+          - --accept-tos
+          - "--email={{ forgejo_tls_acme_email }}"
+          - "--domains={{ forgejo_tls_domain }}"
+          - "--server={{ forgejo_tls_acme_server }}"
+          - --dns=cloudflare
+          - --dns.propagation.wait=90s
+          - --no-bundle
+      environment:
+        CF_DNS_API_TOKEN_FILE: "{{ forgejo_tls_token_file.path }}"
+      changed_when: false
+
+    - name: Read the renewed certificate state
+      ansible.builtin.stat:
+        path: "{{ forgejo_tls_certificate_base }}.crt"
+      register: forgejo_tls_after
+      failed_when: not forgejo_tls_after.stat.exists
+
+    - name: Report the issued certificate path
+      ansible.builtin.debug:
+        msg: "Certificate files are in {{ forgejo_tls_acme_dir }}/certificates."
+      changed_when: forgejo_tls_before.stat.checksum | default('') != forgejo_tls_after.stat.checksum
+
+  always:
+    - name: Remove the temporary Cloudflare token
+      ansible.builtin.file:
+        path: "{{ forgejo_tls_token_file.path }}"
+        state: absent
+      when: forgejo_tls_token_file.path is defined
+      changed_when: false
