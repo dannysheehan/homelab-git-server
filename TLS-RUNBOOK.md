@@ -23,7 +23,7 @@ forgejo_tls_domain: git.example.com
 forgejo_tls_acme_email: admin@example.com
 ```
 
-In Cloudflare, create an API token with `Zone:DNS:Edit` and `Zone:Zone:Read` for the zone that contains the hostname, or reuse a token with that scope from your password manager. Store it as `vault_forgejo_tls_cloudflare_token` in your encrypted `group_vars/all/vault.yml`. Use `ansible-vault edit group_vars/all/vault.yml` to update the local vault. [lego Cloudflare configuration](https://go-acme.github.io/lego/dns/cloudflare/)
+In Cloudflare, create an API token with `Zone:DNS:Edit` and `Zone:Zone:Read` for the zone that contains the hostname, or reuse a token with that scope from your password manager. Store it as `vault_forgejo_tls_cloudflare_token` in your encrypted `group_vars/all/vault.yml`. Use `uv run --locked ansible-vault edit group_vars/all/vault.yml` to update the local vault. [lego Cloudflare configuration](https://go-acme.github.io/lego/dns/cloudflare/)
 
 ### 2. Issue the certificate
 
@@ -31,10 +31,10 @@ For a first test of the Cloudflare token and DNS validation, use Let's Encrypt s
 
 ```sh
 # Optional DNS-01 test
-ansible-playbook tls.yml --tags issue --ask-vault-pass -e forgejo_tls_staging=true
+uv run --locked ansible-playbook tls.yml --tags issue --ask-vault-pass -e forgejo_tls_staging=true
 
 # Production certificate
-ansible-playbook tls.yml --tags issue --ask-vault-pass
+uv run --locked ansible-playbook tls.yml --tags issue --ask-vault-pass
 ```
 
 The playbook prints the output directory. With default settings, production files are under `~/.local/share/forgejo-lego/letsencrypt/certificates/`. Keep the state directory private and include it in your controller backups. It contains the ACME account key and the Forgejo TLS private key.
@@ -101,7 +101,7 @@ Set `forgejo_root_url: "https://{{ forgejo_tls_domain }}/"` in the private site 
 After redeployment, check the site using normal DNS. Sign in over HTTPS and fetch a repository over HTTPS and its existing Git SSH URL.
 
 ```sh
-ansible-playbook tls.yml --tags verify --ask-vault-pass
+uv run --locked ansible-playbook tls.yml --tags verify --ask-vault-pass
 curl -fsS "https://$forgejo_host/api/forgejo/v1/version"
 git ls-remote "https://$forgejo_host/OWNER/REPO.git" HEAD
 git ls-remote "ssh://git@nas.example.com:2222/OWNER/REPO.git" HEAD
@@ -114,8 +114,8 @@ If you want to bind Forgejo's HTTP backend to loopback, set `forgejo_web_bind_ad
 `tls.yml` is run on demand. Run the verification check regularly or configure an external monitor for the served HTTPS certificate. The `verify` tag checks the certificate chain, hostname, and Forgejo health, and fails when fewer than 21 days remain.
 
 ```sh
-ansible-playbook tls.yml --tags verify --ask-vault-pass
-ansible-playbook tls.yml --tags issue --ask-vault-pass
+uv run --locked ansible-playbook tls.yml --tags verify --ask-vault-pass
+uv run --locked ansible-playbook tls.yml --tags issue --ask-vault-pass
 ```
 
 The `issue` tag runs lego v5's `run` command with the existing ACME state. It renews when due. Check the dates or SHA-256 fingerprint on the controller and compare them with what DSM serves. If the fingerprints already match, skip the import. [lego renewal behavior](https://go-acme.github.io/lego/references/ref-flags/#flags-related-to-certificate-renewal)
@@ -149,8 +149,8 @@ The `deploy` tag replaces the existing named, non-default DSM certificate. Use t
 ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:15000:127.0.0.1:5000 your_ssh_user@nas.example.com
 
 # Terminal 2, on the controller
-ansible-playbook tls.yml --tags deploy --ask-vault-pass
-ansible-playbook tls.yml --tags verify --ask-vault-pass
+uv run --locked ansible-playbook tls.yml --tags deploy --ask-vault-pass
+uv run --locked ansible-playbook tls.yml --tags verify --ask-vault-pass
 ```
 
 ## Troubleshooting and rollback

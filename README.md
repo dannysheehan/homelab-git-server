@@ -23,7 +23,9 @@ Dual `GITEA__*` / `FORGEJO__*` environment keys keep tag `10` and newer images a
 ├── tls.yml                       # controller-side issuance and DSM import
 ├── tasks/                        # TLS playbook tasks
 ├── inventory.ini.example
-├── requirements.txt              # ansible-core
+├── .python-version               # controller Python version
+├── pyproject.toml                # controller dependencies
+├── uv.lock                       # resolved Python dependencies
 ├── collections/requirements.yml  # community.docker
 ├── group_vars/all/
 │   ├── vars.yml.example
@@ -41,14 +43,11 @@ Local files (gitignored after you copy the examples): `inventory.ini`, `group_va
 
 **Controller**
 
-Ansible Core 2.22 requires Python 3.13 or newer on the controller.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) on the controller. uv uses Python 3.13 from `.python-version` and installs Ansible and the lint tools from `uv.lock`. Install Ansible collections separately.
 
 ```bash
-uv python install 3.13
-uv venv --python 3.13
-source .venv/bin/activate
-uv pip install -r requirements.txt
-ansible-galaxy collection install -r collections/requirements.yml
+uv sync --locked
+uv run --locked ansible-galaxy collection install -r collections/requirements.yml
 ```
 
 **Synology NAS**
@@ -82,7 +81,7 @@ Edit `vars.yml`:
 Edit `vault.yml` and set `vault_forgejo_admin_password`. Encrypt if you want:
 
 ```bash
-ansible-vault encrypt group_vars/all/vault.yml
+uv run --locked ansible-vault encrypt group_vars/all/vault.yml
 ```
 
 Prefer leaving `vault.yml` untracked (default `.gitignore`). Only commit an encrypted vault if you also verify CI rejects plaintext (`$ANSIBLE_VAULT` header).
@@ -97,10 +96,10 @@ your_ssh_user ALL=(ALL) NOPASSWD: /usr/local/bin/docker
 
 ```bash
 # First deploy (vault + become prompts)
-ansible-playbook site.yml --ask-vault-pass -K
+uv run --locked ansible-playbook site.yml --ask-vault-pass -K
 
 # Dry run (safe on a blank NAS: skips template/compose until the install path exists)
-ansible-playbook site.yml --check --diff --ask-vault-pass -K
+uv run --locked ansible-playbook site.yml --check --diff --ask-vault-pass -K
 ```
 
 If `vault.yml` is not encrypted, omit `--ask-vault-pass`.
@@ -127,7 +126,7 @@ The NAS serves HTTPS on port 443 through its DSM reverse proxy. The Ansible cont
 
 ### Release monitoring with Renovate
 
-[Renovate](https://github.com/apps/renovate) watches the official Forgejo container registry for stable `major.minor.patch` tags and opens PRs updating the role default and example variables together. Put [the Renovate configuration](.github/renovate.json) on the default branch and select this repository when authorizing the GitHub app. Dependabot continues to track GitHub Actions and Python dependencies.
+[Renovate](https://github.com/apps/renovate) watches the official Forgejo container registry for stable `major.minor.patch` tags and opens PRs updating the role default and example variables together. Put [the Renovate configuration](.github/renovate.json) on the default branch and select this repository when authorizing the GitHub app. Dependabot tracks GitHub Actions and proposes Python dependency updates through the uv ecosystem, using `pyproject.toml` and `uv.lock`.
 
 Review the update PR and schedule the NAS upgrade separately. The live Compose file and the private `group_vars/all/vars.yml` change during the maintenance window.
 
