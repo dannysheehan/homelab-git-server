@@ -26,7 +26,8 @@ Dual `GITEA__*` / `FORGEJO__*` environment keys keep tag `10` and newer images a
 ├── .python-version               # controller Python version
 ├── pyproject.toml                # controller dependencies
 ├── uv.lock                       # resolved Python dependencies
-├── collections/requirements.yml  # community.docker
+├── collections/requirements.yml  # Git SHA-pinned collections
+├── scripts/supply-chain-guard.py # pinning checks for CI
 ├── group_vars/all/
 │   ├── vars.yml.example
 │   └── vault.yml.example
@@ -43,11 +44,11 @@ Local files (gitignored after you copy the examples): `inventory.ini`, `group_va
 
 **Controller**
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) on the controller. uv uses Python 3.13 from `.python-version` and installs Ansible and the lint tools from `uv.lock`. Install Ansible collections separately.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git on the controller. uv uses Python 3.13 from `.python-version` and installs Ansible and the lint tools from `uv.lock`. Install Ansible collections from the upstream Git repositories pinned in `collections/requirements.yml`. Do not install collections from Ansible Galaxy.
 
 ```bash
 uv sync --locked
-uv run --locked ansible-galaxy collection install -r collections/requirements.yml
+uv run --locked ansible-galaxy collection install --no-deps -r collections/requirements.yml
 ```
 
 **Synology NAS**
@@ -72,6 +73,7 @@ Edit `vars.yml`:
 | `ansible_host` / `ansible_user` | NAS connection |
 | `ansible_python_interpreter` | Usually `/var/packages/Python3.9/target/usr/bin/python3` |
 | `forgejo_domain` | Hostname advertised for SSH clones and used by the default `forgejo_root_url` |
+| `forgejo_version` / `forgejo_image_digest` | Exact Forgejo release tag and the matching `sha256` image digest |
 | `forgejo_root_url` | Canonical web URL. Set it to the HTTPS hostname when using a reverse proxy |
 | `forgejo_web_port` / `forgejo_ssh_port` | Host publish ports (SSH often `2222` because DSM owns `22`) |
 | `forgejo_ssh_listen_port` | In-container SSH listen port (default `2222`; must be `>1023` when `forgejo_user_uid` is non-root) |
@@ -126,7 +128,9 @@ The NAS serves HTTPS on port 443 through its DSM reverse proxy. The Ansible cont
 
 ### Release monitoring with Renovate
 
-[Renovate](https://github.com/apps/renovate) watches the official Forgejo container registry for stable `major.minor.patch` tags and opens PRs updating the role default and example variables together. Put [the Renovate configuration](.github/renovate.json) on the default branch and select this repository when authorizing the GitHub app. Dependabot tracks GitHub Actions and proposes Python dependency updates through the uv ecosystem, using `pyproject.toml` and `uv.lock`.
+[Renovate](https://github.com/apps/renovate) handles dependency updates for this repository: Forgejo `major.minor.patch` tags and image digests, Git SHA-pinned Ansible collections, GitHub Actions, and Python packages from `pyproject.toml` and `uv.lock`. Put [the Renovate configuration](.github/renovate.json) on the default branch and select this repository when authorizing the GitHub app. Dependabot security alerts are a repository setting and should stay enabled; Dependabot version updates are disabled so the two bots do not overlap.
+
+CI runs `scripts/supply-chain-guard.py`, which fails if a collection is not installed from Git at a 40-character commit SHA, if Renovate cannot see a pinned collection, if a container image lacks a `sha256` digest, or if a GitHub Action is not SHA-pinned.
 
 Review the update PR and schedule the NAS upgrade separately. The live Compose file and the private `group_vars/all/vars.yml` change during the maintenance window.
 
@@ -143,7 +147,8 @@ cd /volume1/docker/forgejo || exit 1
 project_dir=$PWD
 container=forgejo
 target_version='<target-version>'
-target_image="codeberg.org/forgejo/forgejo:$target_version"
+target_digest='sha256:<digest-for-target-version>'
+target_image="codeberg.org/forgejo/forgejo:${target_version}@${target_digest}"
 nas_docker() { sudo /usr/local/bin/docker "$@"; }
 
 previous_image=$(nas_docker inspect --format '{{.Config.Image}}' "$container")
@@ -199,7 +204,7 @@ Check startup logs and run `nas_docker exec "$rehearsal" wget -qO- http://127.0.
 
 #### Deploy and verify
 
-Leave Forgejo stopped after the final verified backup. Set `forgejo_version` to the target in your private `group_vars/all/vars.yml` and run the [deployment playbook](#deploy). For a direct NAS deployment, edit the `image:` line in the existing `docker-compose.yml`, run `nas_docker compose config --images` to confirm the target, and run `nas_docker compose up -d --wait --wait-timeout 120 --pull never` from the project directory. Keep the private Ansible version pin in sync.
+Leave Forgejo stopped after the final verified backup. Set `forgejo_version` and the matching `forgejo_image_digest` in your private `group_vars/all/vars.yml` and run the [deployment playbook](#deploy). For a direct NAS deployment, edit the `image:` line in the existing `docker-compose.yml` to `tag@sha256:…`, run `nas_docker compose config --images` to confirm the target, and run `nas_docker compose up -d --wait --wait-timeout 120 --pull never` from the project directory. Keep the private Ansible version and digest pins in sync.
 
 Confirm the version at `/api/forgejo/v1/version` and check `/api/healthz`. Run `nas_docker exec -u git "$container" forgejo doctor check --all --log-file /tmp/forgejo-doctor.log`. Sign in to the web UI, fetch the repository over SSH, and compare its HEAD to the recorded value. Test any affected integrations before closing the maintenance window.
 

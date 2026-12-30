@@ -1,26 +1,92 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "enabledManagers": ["custom.regex"],
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "automerge": false,
+  "packageRules": [
+    {
+      "description": "Pin GitHub Actions and pre-commit hooks",
+      "matchManagers": [
+        "github-actions",
+        "pre-commit"
+      ],
+      "pinDigests": true
+    },
+    {
+      "description": "Pin Docker images",
+      "matchDatasources": [
+        "docker"
+      ],
+      "pinDigests": true
+    },
+    {
+      "description": "GHCR and Codeberg do not provide release timestamps; review Docker updates manually",
+      "matchDatasources": [
+        "docker"
+      ],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "description": "Keep Forgejo on exact major.minor.patch tags",
+      "matchPackageNames": [
+        "codeberg.org/forgejo/forgejo"
+      ],
+      "allowedVersions": "/^\\d+\\.\\d+\\.\\d+$/",
+      "automerge": false,
+      "groupName": "Forgejo"
+    }
+  ],
+  "vulnerabilityAlerts": {
+    "minimumReleaseAge": null
+  },
+  "ansible-galaxy": {
+    "enabled": false
+  },
   "customManagers": [
     {
       "customType": "regex",
+      "description": "Update Ansible collections from upstream Git, keeping commit SHA pins",
+      "managerFilePatterns": [
+        "/^collections/requirements\\.yml$/"
+      ],
+      "matchStrings": [
+        "# collection: [a-z0-9_]+\\.[a-z0-9_]+\\n  - name: https://github\\.com/(?<depName>[\\w.-]+/[\\w.-]+)\\.git\\n    type: git\\n    version: \"(?<currentDigest>[a-f0-9]{40})\" # tag=(?<currentValue>v?\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "semver",
+      "depTypeTemplate": "ansible-git"
+    },
+    {
+      "customType": "regex",
+      "description": "Track Forgejo release tags and matching image digests in role defaults and example vars",
       "managerFilePatterns": [
         "roles/forgejo/defaults/main.yml",
         "group_vars/all/vars.yml.example"
       ],
       "matchStrings": [
-        "(?:^|\\r?\\n)forgejo_version:[ \\t]+\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+        "forgejo_version:[ \\t]+\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\"\\nforgejo_image_digest:[ \\t]+\"(?<currentDigest>sha256:[a-f0-9]{64})\""
       ],
       "depNameTemplate": "codeberg.org/forgejo/forgejo",
       "datasourceTemplate": "docker",
-      "versioningTemplate": "semver"
-    }
-  ],
-  "packageRules": [
+      "versioningTemplate": "semver",
+      "autoReplaceStringTemplate": "forgejo_version: \"{{{newValue}}}\"\nforgejo_image_digest: \"{{{newDigest}}}\""
+    },
     {
-      "matchPackageNames": ["codeberg.org/forgejo/forgejo"],
-      "allowedVersions": "/^\\d+\\.\\d+\\.\\d+$/",
-      "automerge": false
+      "customType": "regex",
+      "description": "Update annotated version variables Renovate cannot see otherwise",
+      "managerFilePatterns": [
+        "/(^|/)(defaults|vars|group_vars|host_vars)/.+\\.ya?ml(\\.example)?$/",
+        "/(^|/)inventory[^/]*$/",
+        "/(^|/)molecule/.+\\.ya?ml$/",
+        "/\\.ya?ml\\.example$/"
+      ],
+      "matchStrings": [
+        "(?:^|\\n)[ \\t]*#[ \\t]*renovate:[ \\t]+datasource=(?<datasource>[^\\s]+)[ \\t]+depName=(?<depName>[^\\s]+)(?:[ \\t]+versioning=(?<versioning>[^\\s]+))?(?:[ \\t]+registryUrl=(?<registryUrl>\\S+))?[ \\t]*\\n[ \\t]*[A-Za-z0-9_]+[ \\t]*:[ \\t]*[\"']?(?<currentValue>[^\"'\\s#]+)"
+      ]
     }
   ]
 }

@@ -1,4 +1,14 @@
 ---
+# Install with:
+#   ansible-galaxy collection install --no-deps -r collections/requirements.yml
+# Git is required. Collections come from upstream Git repositories pinned to
+# commit SHAs; do not install from Ansible Galaxy.
 collections:
-  - name: community.docker
-    version: ">=4.0.0"
+  # collection: community.docker
+  - name: https://github.com/ansible-collections/community.docker.git
+    type: git
+    version: "ade613b433b4511d918141ad926b88b5c623a207" # tag=5.4.2
+  # collection: community.library_inventory_filtering_v1
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git
+    type: git
+    version: "5f70dd8678885157cb186e8b64382a30cab3e12f" # tag=1.1.5
