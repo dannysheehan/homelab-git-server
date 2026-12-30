@@ -239,3 +239,9 @@ sudo /usr/local/bin/docker restart forgejo
 ```
 
 Then re-run the playbook so install lock and admin creation apply again.
+
+## AI-assisted maintenance
+
+The maintainer uses AI tools to help maintain this project, including its
+documentation. The maintainer decides which changes to merge and remains
+responsible for the project.
