@@ -6,8 +6,8 @@ ansible_python_interpreter: /var/packages/Python3.9/target/usr/bin/python3
 
 # Forgejo instance
 forgejo_domain: git.example.com
-forgejo_version: "17.0.2"
-forgejo_image_digest: "sha256:879f4f10a98e3e167b32cde5f7ae3af0163d50bfacf567559a27a0e95a95670c"
+forgejo_version: "17.0.5"
+forgejo_image_digest: "sha256:cc87192575a363d76959d00d45a59d6412e965b48f06d43dca326fbbfaa0a8c5"
 forgejo_install_path: /volume1/docker/forgejo
 forgejo_web_port: 3000
 forgejo_ssh_port: 2222          # host publish + clone URL
