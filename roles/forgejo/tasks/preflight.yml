@@ -11,9 +11,12 @@
       - forgejo_user_uid is defined
       - forgejo_user_gid is defined
       - forgejo_docker_cli is defined
+      - forgejo_version is match('^[0-9]+\\.[0-9]+\\.[0-9]+$')
+      - forgejo_image_digest is match('^sha256:[a-f0-9]{64}$')
     fail_msg: >-
-      Set forgejo_domain, forgejo_install_path, ports, UID/GID, and
-      forgejo_docker_cli in group_vars (see group_vars/all/vars.yml.example).
+      Set forgejo_domain, forgejo_install_path, ports, UID/GID,
+      forgejo_docker_cli, forgejo_version, and forgejo_image_digest in
+      group_vars (see group_vars/all/vars.yml.example).
 
 - name: Assert administrator secrets when install lock is enabled
   ansible.builtin.assert:

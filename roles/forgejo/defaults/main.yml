@@ -1,7 +1,8 @@
 ---
 # Image and process
 forgejo_version: "17.0.2"
-forgejo_image: "codeberg.org/forgejo/forgejo:{{ forgejo_version }}"
+forgejo_image_digest: "sha256:879f4f10a98e3e167b32cde5f7ae3af0163d50bfacf567559a27a0e95a95670c"
+forgejo_image: "codeberg.org/forgejo/forgejo:{{ forgejo_version }}@{{ forgejo_image_digest }}"
 forgejo_container_name: forgejo
 forgejo_cli_binary: forgejo
 forgejo_restart_policy: always

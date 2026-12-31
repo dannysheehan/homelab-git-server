@@ -2,6 +2,7 @@
 *.log
 .DS_Store
 .venv/
+.ansible/
 __pycache__/
 *.pyc
 .vault_pass
