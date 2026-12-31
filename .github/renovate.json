@@ -1,48 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended",
-    "helpers:pinGitHubActionDigests"
+    "github>dannysheehan/security-standards:renovate#43a6a38a07931fe1a23a82833cfd1f79a6aded5b"
   ],
-  "minimumReleaseAge": "7 days",
-  "internalChecksFilter": "strict",
-  "automerge": false,
-  "packageRules": [
-    {
-      "description": "Pin GitHub Actions and pre-commit hooks",
-      "matchManagers": [
-        "github-actions",
-        "pre-commit"
-      ],
-      "pinDigests": true
-    },
-    {
-      "description": "Pin Docker images",
-      "matchDatasources": [
-        "docker"
-      ],
-      "pinDigests": true
-    },
-    {
-      "description": "GHCR and Codeberg do not provide release timestamps; review Docker updates manually",
-      "matchDatasources": [
-        "docker"
-      ],
-      "minimumReleaseAgeBehaviour": "timestamp-optional"
-    },
-    {
-      "description": "Keep Forgejo on exact major.minor.patch tags",
-      "matchPackageNames": [
-        "codeberg.org/forgejo/forgejo"
-      ],
-      "allowedVersions": "/^\\d+\\.\\d+\\.\\d+$/",
-      "automerge": false,
-      "groupName": "Forgejo"
-    }
-  ],
-  "vulnerabilityAlerts": {
-    "minimumReleaseAge": null
-  },
   "ansible-galaxy": {
     "enabled": false
   },
@@ -87,6 +47,15 @@
       "matchStrings": [
         "(?:^|\\n)[ \\t]*#[ \\t]*renovate:[ \\t]+datasource=(?<datasource>[^\\s]+)[ \\t]+depName=(?<depName>[^\\s]+)(?:[ \\t]+versioning=(?<versioning>[^\\s]+))?(?:[ \\t]+registryUrl=(?<registryUrl>\\S+))?[ \\t]*\\n[ \\t]*[A-Za-z0-9_]+[ \\t]*:[ \\t]*[\"']?(?<currentValue>[^\"'\\s#]+)"
       ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Review Docker digest updates when the registry omits a release date",
+      "matchDatasources": [
+        "docker"
+      ],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
     }
   ]
 }
